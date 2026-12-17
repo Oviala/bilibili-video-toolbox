@@ -1,0 +1,1128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>B 站视频工具箱</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23fb7299'/%3E%3Cpath d='M25 19l22 13-22 13z' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --ink: #1b1f2a;
+    --sub: #3b4359;
+    --muted: #6b7489;
+    --line: #e8ecf3;
+    --pink: #fb7299;
+    --pink-deep: #e4537f;
+    --blue: #00aeec;
+    --ok: #0e9f6e;
+    --danger: #d93a41;
+    --radius: 20px;
+    --shadow: 0 10px 30px rgba(32, 44, 80, .07);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    background:
+      radial-gradient(900px 480px at 88% -8%, rgba(251, 114, 153, .16), transparent 62%),
+      radial-gradient(820px 480px at -8% 4%, rgba(0, 174, 236, .13), transparent 62%),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font-family: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  .topbar {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 18px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15.5px; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 11px;
+    display: grid; place-items: center;
+    color: #fff; font-size: 14px;
+    background: linear-gradient(135deg, #fb7299, #ff9f7a);
+    box-shadow: 0 6px 14px rgba(251, 114, 153, .35);
+  }
+  .pill {
+    font-size: 12.5px; color: var(--muted); background: #fff;
+    border: 1px solid var(--line); padding: 7px 12px; border-radius: 999px;
+    white-space: nowrap;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 8px 24px 64px; }
+
+  .hero { text-align: center; padding: 36px 0 26px; }
+  .hero h1 { font-size: clamp(26px, 4vw, 40px); margin: 0 0 10px; letter-spacing: -.5px; line-height: 1.25; }
+  .hero .lead { color: var(--muted); margin: 0 0 26px; font-size: 15.5px; }
+  .search {
+    display: flex; align-items: center; gap: 8px;
+    background: #fff; padding: 8px; border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, .9);
+    box-shadow: 0 12px 34px rgba(32, 44, 80, .10);
+    max-width: 780px; margin: 0 auto;
+    transition: box-shadow .2s ease, border-color .2s ease;
+  }
+  .search:focus-within {
+    border-color: rgba(251, 114, 153, .55);
+    box-shadow: 0 12px 34px rgba(32, 44, 80, .12), 0 0 0 4px rgba(251, 114, 153, .12);
+  }
+  .search-icon { padding-left: 12px; font-size: 17px; opacity: .65; user-select: none; }
+  #urlInput {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+    padding: 12px 8px; font-size: 15.5px; color: var(--ink);
+  }
+  #urlInput::placeholder { color: #9aa3b5; }
+  .search .btn { padding: 12px 26px; border-radius: 13px; }
+  .search-hint { color: var(--muted); font-size: 12.5px; margin: 12px 0 0; }
+
+  .btn {
+    appearance: none; border: 1px solid transparent; background: #fff;
+    font-weight: 600; font-size: 14px; line-height: 1.4;
+    border-radius: 12px; padding: 10px 16px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    text-decoration: none; white-space: nowrap;
+    transition: transform .12s ease, box-shadow .2s ease, background .2s ease, border-color .2s ease;
+  }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-primary {
+    color: #fff;
+    background: linear-gradient(135deg, #fb7299, #f25f8b);
+    box-shadow: 0 8px 20px rgba(251, 114, 153, .30);
+  }
+  .btn-primary:hover:not(:disabled) { box-shadow: 0 10px 26px rgba(251, 114, 153, .40); }
+  .btn-ghost { background: #fff; border-color: var(--line); color: var(--ink); }
+  .btn-ghost:hover:not(:disabled) { border-color: #d4dbea; background: #fafbfe; }
+  .btn-sm { padding: 7px 12px; font-size: 13px; border-radius: 9px; }
+  .btn-lg { padding: 14px 20px; border-radius: 14px; font-size: 15px; }
+  :focus-visible { outline: 3px solid rgba(0, 174, 236, .45); outline-offset: 2px; }
+
+  .alert {
+    display: flex; gap: 10px; align-items: flex-start;
+    margin: 18px 0 0; border-radius: 13px; padding: 12px 14px;
+    background: #fff1f2; color: #a92931; border: 1px solid #ffd8da;
+    font-size: 13.5px; line-height: 1.6;
+  }
+  .alert.ok { background: #ecfdf5; color: #08694a; border-color: #c7f0de; }
+  .alert span { flex: 1; word-break: break-word; }
+  .alert .x {
+    border: 0; background: transparent; color: inherit; opacity: .65;
+    font-size: 17px; line-height: 1; padding: 2px 4px;
+  }
+
+  .result { display: grid; gap: 18px; margin-top: 20px; }
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    border: 1px solid rgba(232, 236, 243, .8);
+    box-shadow: var(--shadow);
+  }
+  .result:not([hidden]) { animation: rise .3s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  .video-card {
+    display: grid; grid-template-columns: minmax(0, 350px) minmax(0, 1fr);
+    gap: 22px; padding: 18px; align-items: start;
+  }
+  .cover {
+    position: relative; display: block; overflow: hidden;
+    aspect-ratio: 16 / 9; border-radius: 14px;
+    background: linear-gradient(135deg, #e8edf5, #f7f9fc);
+    text-decoration: none; color: #b9c2d4;
+  }
+  .cover-fallback {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 30px;
+  }
+  .cover img {
+    position: relative; z-index: 1;
+    width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  .duration-badge {
+    position: absolute; z-index: 2; right: 8px; bottom: 8px;
+    background: rgba(15, 18, 25, .72); color: #fff;
+    font-size: 12px; padding: 3px 8px; border-radius: 7px;
+    font-variant-numeric: tabular-nums;
+  }
+  .vm { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
+  .vm-title {
+    font-size: 19px; font-weight: 700; line-height: 1.45;
+    color: var(--ink); text-decoration: none;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    word-break: break-word;
+  }
+  .vm-title:hover { color: var(--pink-deep); }
+  .byline {
+    color: var(--muted); font-size: 13.5px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  }
+  .byline .owner { color: var(--sub); font-weight: 600; }
+  .tag { background: #f1f4fa; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 16px; color: #56607a; font-size: 13px; margin-top: 2px; }
+  .stats b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .desc-box { font-size: 13.5px; color: #5b6478; }
+  .desc-box summary { cursor: pointer; color: var(--muted); user-select: none; width: max-content; }
+  .desc-box summary:hover { color: var(--pink-deep); }
+  .desc-box p {
+    white-space: pre-wrap; margin: 8px 0 0; line-height: 1.7;
+    max-height: 170px; overflow: auto; word-break: break-word;
+  }
+  .pages-row { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted); }
+  .pages-row select {
+    flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 9px;
+    padding: 7px 10px; background: #fff; color: var(--ink); font-size: 13.5px;
+  }
+
+  .download-card { padding: 20px 22px 22px; }
+  .dc-head {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 14px; flex-wrap: wrap; margin-bottom: 14px;
+  }
+  .dc-head h2 { margin: 0 0 4px; font-size: 18px; }
+  .dc-sub { margin: 0; color: var(--muted); font-size: 13px; }
+  .login-box {
+    border: 1px solid var(--line); border-radius: 12px;
+    background: #fbfcfe; flex: 0 1 430px; max-width: 100%;
+  }
+  .login-box > summary {
+    cursor: pointer; padding: 9px 13px; font-size: 13px; color: #555f76;
+    list-style: none; display: flex; align-items: center; gap: 6px; user-select: none;
+  }
+  .login-box > summary::-webkit-details-marker { display: none; }
+  .login-box > summary::after { content: "▾"; margin-left: auto; opacity: .6; transition: transform .15s; }
+  .login-box[open] > summary::after { transform: rotate(180deg); }
+  .login-box > summary.ok { color: var(--ok); font-weight: 600; }
+  .login-body { padding: 0 13px 13px; font-size: 13px; color: #5a6377; line-height: 1.65; }
+  .login-body code { background: #eef1f8; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .login-body ol { margin: 4px 0 8px; padding-left: 19px; }
+  .login-body .os-help { margin: 6px 0 8px; padding: 8px 11px; background: #f2f5fb; border-radius: 9px; }
+  .login-body .os-name { margin: 0 0 2px; font-weight: 600; color: #3f4a60; }
+  .login-body .os-help ol { margin: 2px 0 8px; }
+  .login-body .os-help ol:last-child { margin-bottom: 0; }
+  .login-row { display: flex; gap: 8px; margin: 8px 0 6px; }
+  .login-row input {
+    flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 9px;
+    padding: 8px 10px; font-size: 13px; background: #fff;
+  }
+  .login-state { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+  .login-state.bad { color: var(--danger); }
+  .login-state.good { color: var(--ok); }
+  .micro { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  .qr-lead { margin: 0 0 7px; color: var(--sub); }
+  .qr-stage { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 6px 0 8px; }
+  .qr-frame {
+    flex: 0 0 auto; width: 168px; height: 168px; padding: 5px;
+    border: 1px solid var(--line); border-radius: 12px; background: #fff;
+    display: grid; place-items: center; overflow: hidden;
+  }
+  .qr-frame img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .qr-placeholder { padding: 4px; color: var(--muted); font-size: 12px; line-height: 1.55; text-align: center; }
+  .qr-side { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .qr-status { margin: 0; font-size: 13px; line-height: 1.55; color: var(--sub); }
+  .qr-status.bad { color: var(--danger); }
+  .qr-status.good { color: var(--ok); font-weight: 600; }
+  .qr-side .micro { margin: 0; }
+  .login-manual { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .login-manual > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; user-select: none; }
+  .login-manual[open] > summary { margin-bottom: 5px; }
+  .login-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+  .dc-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 4px 0 16px; }
+  .dc-row label { font-size: 13.5px; color: var(--muted); }
+  #qualitySelect {
+    border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px;
+    background: #fff; font-size: 14px; min-width: 190px; color: var(--ink);
+  }
+  .hint { font-size: 12.5px; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .actions .btn-lg { flex: 1 1 250px; }
+
+  .job {
+    margin-top: 18px; border: 1px solid #edf0f6; background: #fafbfe;
+    border-radius: 14px; padding: 14px 16px;
+  }
+  .job-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; font-weight: 600; }
+  .job-top .pct { font-variant-numeric: tabular-nums; color: #4a546b; }
+  .bar { height: 8px; border-radius: 999px; background: #e9edf5; overflow: hidden; margin: 10px 0 8px; }
+  .bar > div {
+    height: 100%; width: 0; border-radius: inherit;
+    background: linear-gradient(90deg, #00aeec, #fb7299);
+    transition: width .3s ease;
+  }
+  .job.error .bar > div { background: var(--danger); }
+  .job.done .bar > div { background: var(--ok); }
+  .job-detail { font-size: 12.5px; color: var(--muted); word-break: break-word; }
+  .job-detail.error-text { color: var(--danger); }
+  .job-done { margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .job-done .file-name { font-size: 13px; color: var(--sub); word-break: break-all; flex: 1 1 200px; }
+  .done-check {
+    width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+    background: #d9f5e8; color: var(--ok); font-size: 13px; font-weight: 700; flex: none;
+  }
+
+  .raw-box { margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .raw-box summary { cursor: pointer; user-select: none; }
+  .raw-box p { margin: 8px 0 0; font-size: 12.5px; }
+  .raw-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .raw-links a {
+    font-size: 12.5px; color: #2b6cb0; text-decoration: none;
+    background: #f3f7fd; border: 1px solid #e3edf9; padding: 6px 10px; border-radius: 8px;
+  }
+  .raw-links a:hover { text-decoration: underline; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 34px; }
+  .step {
+    background: rgba(255, 255, 255, .72); border: 1px solid rgba(232, 236, 243, .9);
+    border-radius: 16px; padding: 18px 18px 16px;
+  }
+  .step .num {
+    width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center;
+    background: #ffeaf1; color: var(--pink-deep); font-weight: 700; font-size: 13px; margin-bottom: 10px;
+  }
+  .step h3 { margin: 0 0 6px; font-size: 14.5px; }
+  .step p { margin: 0; color: var(--muted); font-size: 12.8px; line-height: 1.7; }
+  .foot {
+    text-align: center; color: #8b94a7; font-size: 12px; line-height: 1.8;
+    padding: 20px 16px 30px;
+  }
+  .foot p { margin: 0; }
+
+  @media (max-width: 820px) {
+    .video-card { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 620px) {
+    .topbar { padding: 14px 16px; }
+    .pill { display: none; }
+    .wrap { padding: 4px 14px 44px; }
+    .hero { padding: 22px 0 18px; }
+    .hero .lead { font-size: 14px; }
+    .search { flex-wrap: wrap; }
+    .search-icon { display: none; }
+    #urlInput { flex-basis: 100%; padding: 12px 12px 6px; }
+    .search .btn { width: 100%; }
+    .download-card { padding: 16px; }
+    .login-box { flex-basis: 100%; }
+    .actions .btn-lg { flex: 1 1 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">▶</span>B 站视频工具箱</div>
+  <span class="pill">本地运行 · 仅直连 B 站</span>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>粘贴链接，下载你想要的视频内容</h1>
+    <p class="lead">读取视频信息，下载合并好的 MP4，或者只保存音频。</p>
+    <form id="searchForm" class="search" autocomplete="off">
+      <span class="search-icon" aria-hidden="true">🔗</span>
+      <input id="urlInput" type="text" inputmode="url" spellcheck="false"
+        placeholder="粘贴 B 站视频链接、BV 号或 b23.tv 短链"
+        aria-label="B 站视频链接或 BV 号">
+      <button id="searchBtn" class="btn btn-primary" type="submit">查询视频</button>
+    </form>
+    <p class="search-hint">支持完整链接（含分 P 参数 p=）、BV 号、av 号和 b23.tv 短链接</p>
+  </section>
+
+  <div id="alert" class="alert" role="alert" hidden>
+    <span id="alertText"></span>
+    <button id="alertClose" class="x" type="button" aria-label="关闭提示">×</button>
+  </div>
+
+  <section id="result" class="result" hidden aria-live="polite">
+    <article class="card video-card">
+      <a id="coverLink" class="cover" target="_blank" rel="noopener noreferrer" aria-label="在 B 站打开视频">
+        <span class="cover-fallback" aria-hidden="true">▶</span>
+        <img id="coverImg" alt="" referrerpolicy="no-referrer">
+        <span class="duration-badge" id="coverDur"></span>
+      </a>
+      <div class="vm">
+        <a id="titleLink" class="vm-title" target="_blank" rel="noopener noreferrer"></a>
+        <div class="byline">
+          <span class="owner">UP · <span id="ownerName"></span></span>
+          <span id="pubdate"></span>
+          <span class="tag" id="tname" hidden></span>
+        </div>
+        <div class="stats" aria-label="视频数据">
+          <span>播放 <b id="statView">-</b></span>
+          <span>点赞 <b id="statLike">-</b></span>
+          <span>投币 <b id="statCoin">-</b></span>
+          <span>收藏 <b id="statFav">-</b></span>
+          <span>分享 <b id="statShare">-</b></span>
+          <span>弹幕 <b id="statDanmaku">-</b></span>
+          <span>评论 <b id="statReply">-</b></span>
+        </div>
+        <details id="descBox" class="desc-box">
+          <summary>视频简介</summary>
+          <p id="descText"></p>
+        </details>
+        <div class="pages-row" id="pagesRow" hidden>
+          <label for="pageSelect">分 P</label>
+          <select id="pageSelect"></select>
+        </div>
+      </div>
+    </article>
+
+    <article class="card download-card">
+      <div class="dc-head">
+        <div>
+          <h2>下载</h2>
+          <p class="dc-sub">选定清晰度后一键下载；视频会自动合并音频。</p>
+        </div>
+        <details id="loginBox" class="login-box">
+          <summary><span id="loginSummary">未登录 · 点此扫码登录（可选，解锁更高清晰度）</span></summary>
+          <div class="login-body">
+            <p class="qr-lead">用手机 B 站 App 扫码，按账号权限解锁更高清晰度。</p>
+            <div class="qr-stage">
+              <div class="qr-frame" id="qrFrame">
+                <img id="qrImg" alt="B 站登录二维码" hidden>
+                <span id="qrPlaceholder" class="qr-placeholder">打开后自动生成二维码</span>
+              </div>
+              <div class="qr-side">
+                <p id="qrStatus" class="qr-status" role="status" aria-live="polite">打开后自动生成二维码</p>
+                <button id="qrRefreshBtn" class="btn btn-ghost btn-sm" type="button" hidden>刷新二维码</button>
+                <p class="micro">打开手机 B 站 → 扫一扫 → 在手机上确认登录。</p>
+              </div>
+            </div>
+            <p class="micro">二维码由 B 站官方登录接口生成。登录凭据只保留在当前页面内存中，刷新页面后需重新扫码。</p>
+            <details id="manualLogin" class="login-manual">
+              <summary>也可以手动粘贴 SESSDATA（备用）</summary>
+              <p class="micro">在已登录 B 站的浏览器里复制 Cookie 中的 <code>SESSDATA</code> 值，粘贴到下面点「检测登录」；整段 Cookie 也可以。</p>
+              <div class="os-help">
+                <p class="os-name">macOS（Chrome / Edge）</p>
+                <ol>
+                  <li>在已登录 B 站的标签页按 <code>Command + Option + I</code> 打开开发者工具（或 显示 → 开发者 → 开发者工具）。</li>
+                  <li>点顶部的「应用 / Application」；看不到就点标签栏最右的 <code>»</code> → 应用。</li>
+                  <li>左侧 存储 → Cookie → <code>https://www.bilibili.com</code>，找到 <code>SESSDATA</code>，复制它的「值」。</li>
+                </ol>
+                <p class="os-name">Windows（Chrome / Edge）</p>
+                <ol>
+                  <li>在已登录 B 站的标签页按 <code>F12</code> 或 <code>Ctrl + Shift + I</code> 打开开发者工具（或右键 → 检查）。</li>
+                  <li>点顶部的「应用 / Application」；看不到就点标签栏最右的 <code>»</code> → 应用。</li>
+                  <li>左侧 存储 → Cookie → <code>https://www.bilibili.com</code>，找到 <code>SESSDATA</code>，复制它的「值」。</li>
+                </ol>
+              </div>
+              <p class="micro">找不到「应用」？按 <code>Command + Shift + P</code>（macOS）或 <code>Ctrl + Shift + P</code>（Windows）打开命令菜单，输入「应用 / Application」。</p>
+              <div class="login-row">
+                <input id="cookieInput" type="password" autocomplete="off" spellcheck="false"
+                  placeholder="粘贴 SESSDATA 或整段 Cookie" aria-label="SESSDATA 或 Cookie">
+                <button id="cookieBtn" class="btn btn-ghost btn-sm" type="button">检测登录</button>
+              </div>
+            </details>
+            <p id="loginState" class="login-state">登录凭据只保留在当前页面内存中，不会写入磁盘，也不会发到 B 站以外的地方。</p>
+            <div class="login-actions">
+              <button id="logoutBtn" class="btn btn-ghost btn-sm" type="button" hidden>退出登录</button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="dc-row">
+        <label for="qualitySelect">清晰度</label>
+        <select id="qualitySelect" aria-label="选择清晰度"></select>
+        <span id="qualityHint" class="hint"></span>
+      </div>
+
+      <div class="actions">
+        <button id="downloadVideo" class="btn btn-primary btn-lg" type="button" disabled>⬇ 下载视频 MP4（含音频）</button>
+        <button id="downloadAudio" class="btn btn-ghost btn-lg" type="button" disabled>♪ 仅下载音频 M4A</button>
+      </div>
+
+      <div id="jobPanel" class="job" hidden aria-live="polite">
+        <div class="job-top">
+          <span id="jobMsg">准备中…</span>
+          <span id="jobPct" class="pct">0%</span>
+        </div>
+        <div class="bar"><div id="jobBar"></div></div>
+        <div id="jobDetail" class="job-detail"></div>
+        <div id="jobDone" class="job-done" hidden>
+          <span class="done-check" aria-hidden="true">✓</span>
+          <span id="jobFileName" class="file-name"></span>
+          <a id="jobLink" class="btn btn-primary btn-sm" href="#">保存到本地</a>
+        </div>
+      </div>
+
+      <details id="rawBox" class="raw-box" hidden>
+        <summary>备用：分别下载原始视频流 / 音频流</summary>
+        <p>常规下载用上面的按钮即可。这里是在未合并前的 DASH 原始流，只有需要自行处理时才用。</p>
+        <div id="rawLinks" class="raw-links"></div>
+      </details>
+    </article>
+  </section>
+
+  <section id="emptyTips" class="steps">
+    <div class="step">
+      <div class="num">1</div>
+      <h3>粘贴链接</h3>
+      <p>从 B 站复制的分享链接、BV 号、av 号，或 b23.tv 短链都可以，支持带 p= 的多 P 视频。</p>
+    </div>
+    <div class="step">
+      <div class="num">2</div>
+      <h3>选择清晰度</h3>
+      <p>未登录一般最高 480P；点「登录」用手机 B 站扫码，即可按账号权限选更高清晰度。</p>
+    </div>
+    <div class="step">
+      <div class="num">3</div>
+      <h3>下载并保存</h3>
+      <p>视频流和音频流会在本机用 ffmpeg 无损合并成 MP4，完成后点「保存到本地」即可。</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>仅用于个人学习与备份 · 请遵守 B 站用户协议与版权法规，不要传播下载的内容。</p>
+  <p>本地运行，不经过任何第三方服务器。</p>
+</footer>
+
+<script src="qrcode.min.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    info: null,
+    pageIndex: 0,
+    play: null,
+    cookie: '',
+    login: null,
+    jobId: null,
+    busy: false,
+    timer: null,
+  };
+
+  // ---------- formatting ----------
+  function fmtCount(n) {
+    n = Number(n) || 0;
+    if (n >= 1e8) return (n / 1e8).toFixed(n >= 1e9 ? 0 : 1).replace(/\.0$/, '') + '亿';
+    if (n >= 1e4) return (n / 1e4).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + '万';
+    return String(n);
+  }
+  function fmtDuration(sec) {
+    sec = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const pad = (x) => String(x).padStart(2, '0');
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  }
+  function fmtBytes(b) {
+    b = Number(b) || 0;
+    if (b <= 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0;
+    let v = b;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
+    return v.toFixed(i === 0 || v >= 100 ? 0 : 1) + ' ' + units[i];
+  }
+  function fmtDate(ts) {
+    if (!ts) return '';
+    const d = new Date(ts * 1000);
+    const pad = (x) => String(x).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  function picUrl(u) {
+    return String(u || '').replace(/^http:\/\//, 'https://');
+  }
+
+  // ---------- alerts ----------
+  let alertTimer = null;
+  function showAlert(msg, kind) {
+    const box = $('alert');
+    box.hidden = false;
+    box.className = 'alert' + (kind === 'ok' ? ' ok' : '');
+    $('alertText').textContent = msg;
+    clearTimeout(alertTimer);
+    if (kind === 'ok') alertTimer = setTimeout(hideAlert, 4000);
+  }
+  function hideAlert() {
+    $('alert').hidden = true;
+  }
+  $('alertClose').addEventListener('click', hideAlert);
+
+  // ---------- API ----------
+  async function api(path, options) {
+    options = options || {};
+    const headers = Object.assign({}, options.headers || {});
+    if (state.cookie) headers['X-Bili-Cookie'] = encodeURIComponent(state.cookie);
+    let body = options.body;
+    if (body && typeof body === 'object') {
+      body = JSON.stringify(body);
+      headers['Content-Type'] = 'application/json';
+    }
+    let resp;
+    try {
+      resp = await fetch(path, Object.assign({}, options, { headers, body }));
+    } catch (err) {
+      throw new Error(location.protocol === 'file:'
+        ? '连不上本地服务：不要直接双击 index.html。请先双击 start.command（或运行 python3 server.py --open），再访问 http://127.0.0.1:8787/'
+        : '连不上本地服务，请确认 server.py 仍在运行（http://127.0.0.1:8787/）');
+    }
+    let data = null;
+    try { data = await resp.json(); } catch (err) { /* ignore */ }
+    if (!resp.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || ('请求失败（HTTP ' + resp.status + '）'));
+    }
+    return data;
+  }
+
+  // ---------- render video info ----------
+  function renderInfo() {
+    const d = state.info;
+    if (!d) return;
+
+    const cover = $('coverImg');
+    cover.style.display = '';
+    cover.onerror = () => { cover.style.display = 'none'; };
+    cover.src = picUrl(d.pic);
+    cover.alt = (d.title || '视频') + ' 封面';
+    $('coverDur').textContent = fmtDuration(d.duration);
+
+    const videoUrl = 'https://www.bilibili.com/video/' + d.bvid;
+    $('coverLink').href = videoUrl;
+    $('titleLink').href = videoUrl;
+    $('titleLink').textContent = d.title || '未命名视频';
+
+    $('ownerName').textContent = (d.owner && d.owner.name) || '未知 UP 主';
+    $('pubdate').textContent = fmtDate(d.pubdate);
+    $('tname').textContent = d.tname || '';
+    $('tname').hidden = !d.tname;
+
+    $('statView').textContent = fmtCount(d.stat.view);
+    $('statLike').textContent = fmtCount(d.stat.like);
+    $('statCoin').textContent = fmtCount(d.stat.coin);
+    $('statFav').textContent = fmtCount(d.stat.favorite);
+    $('statShare').textContent = fmtCount(d.stat.share);
+    $('statDanmaku').textContent = fmtCount(d.stat.danmaku);
+    $('statReply').textContent = fmtCount(d.stat.reply);
+
+    $('descText').textContent = (d.desc || '').trim() || '（暂无简介）';
+    $('descBox').open = false;
+
+    const pages = d.pages || [];
+    const row = $('pagesRow');
+    const sel = $('pageSelect');
+    sel.innerHTML = '';
+    if (pages.length > 1) {
+      pages.forEach((p, i) => {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = `P${p.page} · ${p.part}`;
+        sel.appendChild(opt);
+      });
+      sel.value = String(state.pageIndex);
+      row.hidden = false;
+    } else {
+      row.hidden = true;
+    }
+    document.title = (d.title || '视频') + ' · B 站视频工具箱';
+  }
+
+  // ---------- render playback choices ----------
+  function codecRank(codecid) {
+    return ({ 7: 0, 12: 1, 13: 2, 14: 3 })[codecid] ?? 9;
+  }
+  function bestVideoTrack(play, qn) {
+    const group = (play.video || []).filter((v) => v.id === qn);
+    group.sort((a, b) => codecRank(a.codecid) - codecRank(b.codecid));
+    return group[0] || null;
+  }
+  function bestAudioTrack(play) {
+    return (play.audio || []).slice().sort((a, b) => (b.bandwidth || 0) - (a.bandwidth || 0))[0] || null;
+  }
+
+  function renderPlay(preferQ) {
+    const p = state.play;
+    if (!p) return;
+    const sel = $('qualitySelect');
+    sel.innerHTML = '';
+    (p.qualities || []).forEach((q) => {
+      const opt = document.createElement('option');
+      opt.value = String(q.qn);
+      opt.textContent = q.label;
+      sel.appendChild(opt);
+    });
+    if (preferQ && (p.qualities || []).some((q) => String(q.qn) === String(preferQ))) {
+      sel.value = String(preferQ);
+    }
+
+    const best = (p.qualities || [])[0];
+    const hint = $('qualityHint');
+    if (best) {
+      let text = `当前可用最高 ${best.label}`;
+      const higher = (p.support || []).filter((s) => s.qn > best.qn);
+      if (higher.length) {
+        higher.sort((a, b) => b.qn - a.qn);
+        const top = higher[0].label;
+        if (state.login && state.login.logged_in) {
+          text += `；更高清晰度（最高 ${top}）需要对应账号权限或大会员`;
+        } else {
+          text += `；登录后可能解锁 ${top} 等更高清晰度`;
+        }
+      }
+      hint.textContent = text;
+    } else {
+      hint.textContent = 'B 站没有返回可用的视频流';
+    }
+
+    // 备用原始流链接
+    const raw = $('rawLinks');
+    raw.innerHTML = '';
+    if (best) {
+      const v = bestVideoTrack(p, best.qn);
+      if (v) {
+        const a = document.createElement('a');
+        a.href = '/api/stream?token=' + encodeURIComponent(v.token) + '&dl=1&name=' +
+          encodeURIComponent(`${state.info.title} ${best.label} ${v.codecName}.m4s`);
+        a.textContent = `视频流 · ${best.label} · ${v.codecName}`;
+        raw.appendChild(a);
+      }
+      const au = bestAudioTrack(p);
+      if (au) {
+        const a = document.createElement('a');
+        a.href = '/api/stream?token=' + encodeURIComponent(au.token) + '&dl=1&name=' +
+          encodeURIComponent(`${state.info.title} 音频 ${au.label}.m4a`);
+        a.textContent = `音频流 · ${au.label}`;
+        raw.appendChild(a);
+      }
+    }
+    $('rawBox').hidden = raw.children.length === 0;
+    $('rawBox').open = false;
+    updateButtons();
+  }
+
+  function updateButtons() {
+    const hasPlay = !!(state.play && (state.play.qualities || []).length);
+    $('downloadVideo').disabled = state.busy || !hasPlay;
+    $('downloadAudio').disabled = state.busy || !hasPlay;
+    $('qualitySelect').disabled = state.busy || !hasPlay;
+    $('pageSelect').disabled = state.busy;
+  }
+
+  // ---------- load playback info ----------
+  async function loadPlay() {
+    const info = state.info;
+    if (!info) return;
+    const page = (info.pages || [])[state.pageIndex];
+    if (!page) return;
+    const preferQ = $('qualitySelect').value;
+    try {
+      const { data } = await api('/api/play?bvid=' + encodeURIComponent(info.bvid) +
+        '&cid=' + encodeURIComponent(page.cid));
+      state.play = data;
+      renderPlay(preferQ);
+    } catch (err) {
+      state.play = null;
+      $('qualitySelect').innerHTML = '';
+      $('qualityHint').textContent = '';
+      $('rawBox').hidden = true;
+      updateButtons();
+      showAlert(err.message);
+    }
+  }
+
+  // ---------- login (optional: QR code or manual SESSDATA) ----------
+  const qr = { generation: 0, timer: null, key: '' };
+
+  function qrSetStatus(text, kind) {
+    const el = $('qrStatus');
+    el.textContent = text;
+    el.classList.remove('bad', 'good');
+    if (kind) el.classList.add(kind);
+  }
+
+  function qrPlaceholder(text) {
+    $('qrPlaceholder').textContent = text;
+    $('qrPlaceholder').hidden = false;
+    $('qrImg').hidden = true;
+  }
+
+  function stopQr() {
+    qr.generation += 1;
+    qr.key = '';
+    if (qr.timer) { clearTimeout(qr.timer); qr.timer = null; }
+  }
+
+  function renderLogin() {
+    const el = $('loginSummary');
+    const logged = !!(state.login && state.login.logged_in);
+    if (logged) {
+      el.textContent = '已登录：' + (state.login.uname || 'B 站用户') +
+        (state.login.vip ? ' · ' + state.login.vip : '');
+      el.classList.add('ok');
+    } else {
+      el.textContent = '未登录 · 点此扫码登录（可选，解锁更高清晰度）';
+      el.classList.remove('ok');
+    }
+    $('logoutBtn').hidden = !logged;
+  }
+
+  function showLoginSuccess(data) {
+    const label = '已登录：' + (data.uname || 'B 站用户') +
+      (data.level ? '（Lv' + data.level + '）' : '') +
+      (data.vip ? ' · ' + data.vip : '');
+    const st = $('loginState');
+    st.textContent = '✓ ' + label;
+    st.classList.remove('bad');
+    st.classList.add('good');
+    qrSetStatus('✓ ' + label, 'good');
+    $('qrImg').hidden = true;
+    $('qrPlaceholder').hidden = true;
+    $('qrRefreshBtn').hidden = true;
+    renderLogin();
+  }
+
+  async function refreshAfterLogin() {
+    if (!state.info) return;
+    await loadPlay();
+    const sel = $('qualitySelect');
+    if (sel.options.length) sel.selectedIndex = 0;
+  }
+
+  function startQrLogin() {
+    stopQr();
+    const gen = qr.generation;
+    qr.key = '';
+    $('qrRefreshBtn').hidden = true;
+    qrPlaceholder('正在生成二维码…');
+    qrSetStatus('正在生成二维码…');
+    api('/api/qr/generate').then(({ data }) => {
+      if (gen !== qr.generation) return;
+      qr.key = data.key;
+      try {
+        if (typeof qrcode !== 'function') throw new Error('二维码组件没有加载，请刷新页面重试');
+        const code = qrcode(0, 'M');
+        code.addData(data.url);
+        code.make();
+        $('qrImg').src = code.createDataURL(6, 2);
+        $('qrImg').hidden = false;
+        $('qrPlaceholder').hidden = true;
+      } catch (err) {
+        qrPlaceholder('生成失败');
+        qrSetStatus('二维码生成失败：' + err.message, 'bad');
+        $('qrRefreshBtn').hidden = false;
+        return;
+      }
+      $('qrRefreshBtn').hidden = false;
+      qrSetStatus('请用手机 B 站 App 扫码登录');
+      scheduleQrPoll(gen);
+    }).catch((err) => {
+      if (gen !== qr.generation) return;
+      qrPlaceholder('生成失败');
+      qrSetStatus(err.message, 'bad');
+      $('qrRefreshBtn').hidden = false;
+    });
+  }
+
+  function scheduleQrPoll(gen) {
+    qr.timer = setTimeout(() => pollQrLogin(gen), 2000);
+  }
+
+  async function pollQrLogin(gen) {
+    if (gen !== qr.generation || !qr.key) return;
+    let data;
+    try {
+      ({ data } = await api('/api/qr/poll?key=' + encodeURIComponent(qr.key)));
+    } catch (err) {
+      if (gen !== qr.generation) return;
+      qrSetStatus('查询扫码状态失败：' + err.message + '（稍后自动重试）', 'bad');
+      qr.timer = setTimeout(() => pollQrLogin(gen), 3000);
+      return;
+    }
+    if (gen !== qr.generation) return;
+    if (data.status === 'waiting') {
+      qrSetStatus('请用手机 B 站 App 扫码登录');
+      scheduleQrPoll(gen);
+    } else if (data.status === 'scanned') {
+      qrSetStatus('已扫码，请在手机上确认登录');
+      scheduleQrPoll(gen);
+    } else if (data.status === 'expired') {
+      qrPlaceholder('二维码已过期');
+      qrSetStatus('二维码已过期，请点「刷新二维码」', 'bad');
+      $('qrRefreshBtn').hidden = false;
+    } else if (data.status === 'confirmed') {
+      await acceptQrLogin(gen, data.cookie);
+    } else {
+      qrSetStatus('二维码状态异常，请刷新二维码重试', 'bad');
+      $('qrRefreshBtn').hidden = false;
+    }
+  }
+
+  async function acceptQrLogin(gen, cookie) {
+    if (gen !== qr.generation) return;
+    stopQr();
+    state.cookie = cookie;
+    qrSetStatus('扫码成功，正在确认登录…');
+    $('qrRefreshBtn').hidden = true;
+    let me;
+    try {
+      ({ data: me } = await api('/api/me'));
+    } catch (err) {
+      state.cookie = '';
+      qrPlaceholder('登录确认失败');
+      qrSetStatus('登录确认失败：' + err.message, 'bad');
+      $('qrRefreshBtn').hidden = false;
+      return;
+    }
+    if (!me || !me.logged_in) {
+      state.cookie = '';
+      qrPlaceholder('登录未成功');
+      qrSetStatus('登录凭据无效或已过期，请刷新二维码重试', 'bad');
+      $('qrRefreshBtn').hidden = false;
+      return;
+    }
+    stopQr();
+    state.login = me;
+    showLoginSuccess(me);
+    showAlert('登录成功：' + (me.uname || 'B 站用户') + '，正在按新权限刷新清晰度…', 'ok');
+    await refreshAfterLogin();
+  }
+
+  async function logout() {
+    stopQr();
+    state.cookie = '';
+    state.login = null;
+    $('cookieInput').value = '';
+    const st = $('loginState');
+    st.textContent = '已退出登录，当前为未登录状态。';
+    st.classList.remove('bad', 'good');
+    $('manualLogin').open = false;
+    qrSetStatus('已退出登录。');
+    qrPlaceholder('打开后自动生成二维码');
+    renderLogin();
+    if (state.info) await loadPlay();
+    if ($('loginBox').open) startQrLogin();
+  }
+
+  $('cookieBtn').addEventListener('click', async () => {
+    const input = $('cookieInput');
+    const raw = input.value.trim();
+    const st = $('loginState');
+    if (!raw) {
+      st.textContent = state.login && state.login.logged_in
+        ? '当前已登录；如需退出，请点下方「退出登录」。'
+        : '请先粘贴 SESSDATA 或整段 Cookie，再点「检测登录」。';
+      return;
+    }
+    state.cookie = raw;
+    const btn = $('cookieBtn');
+    btn.disabled = true;
+    btn.textContent = '检测中…';
+    try {
+      const { data } = await api('/api/me');
+      state.login = data;
+      renderLogin();
+      st.classList.remove('bad', 'good');
+      if (data.logged_in) {
+        stopQr();
+        input.value = '';
+        showLoginSuccess(data);
+        showAlert('已登录：' + (data.uname || 'B 站用户') + '，正在按新权限刷新清晰度…', 'ok');
+        await refreshAfterLogin();
+      } else {
+        state.cookie = '';
+        st.textContent = 'Cookie 无效或已过期，当前仍为未登录状态。';
+        st.classList.add('bad');
+        if (state.info) await loadPlay();
+      }
+    } catch (err) {
+      st.textContent = err.message;
+      st.classList.add('bad');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '检测登录';
+    }
+  });
+
+  $('qrRefreshBtn').addEventListener('click', startQrLogin);
+  $('logoutBtn').addEventListener('click', logout);
+  $('loginBox').addEventListener('toggle', () => {
+    if ($('loginBox').open) {
+      if (!(state.login && state.login.logged_in)) startQrLogin();
+    } else {
+      stopQr();
+    }
+  });
+
+  // ---------- download job ----------
+  function resetJobUI() {
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    state.jobId = null;
+    state.busy = false;
+    $('jobPanel').hidden = true;
+    $('jobPanel').classList.remove('error', 'done');
+    $('jobDone').hidden = true;
+    updateButtons();
+  }
+
+  function renderJob(job) {
+    $('jobPanel').hidden = false;
+    $('jobPanel').classList.toggle('error', job.phase === 'error');
+    $('jobPanel').classList.toggle('done', !!job.done);
+    const pct = job.done ? 100 : Math.max(0, Math.min(100, Number(job.percent) || 0));
+    $('jobMsg').textContent = job.message || (job.done ? '下载完成' : '处理中…');
+    $('jobPct').textContent = pct + '%';
+    $('jobBar').style.width = pct + '%';
+
+    const detail = $('jobDetail');
+    detail.classList.toggle('error-text', job.phase === 'error');
+    if (job.phase === 'error') {
+      detail.textContent = job.error || '未知错误';
+    } else if (job.done) {
+      detail.textContent = [fmtBytes(job.size), job.filename].filter(Boolean).join(' · ');
+    } else if (job.total > 0) {
+      detail.textContent = `已传输 ${fmtBytes(job.downloaded)} / ${fmtBytes(job.total)}`;
+    } else {
+      detail.textContent = '正在准备…';
+    }
+
+    const doneBox = $('jobDone');
+    if (job.done && job.fileUrl) {
+      doneBox.hidden = false;
+      $('jobLink').href = job.fileUrl;
+      $('jobFileName').textContent = job.filename || '下载文件';
+    } else {
+      doneBox.hidden = true;
+    }
+  }
+
+  async function pollJob() {
+    const id = state.jobId;
+    if (!id) return;
+    try {
+      const { job } = await api('/api/job?id=' + encodeURIComponent(id));
+      if (state.jobId !== id) return;
+      renderJob(job);
+      if (job.done || job.phase === 'error') {
+        if (state.timer) { clearInterval(state.timer); state.timer = null; }
+        state.busy = false;
+        updateButtons();
+        if (job.done) showAlert('文件已准备好，点击「保存到本地」即可。', 'ok');
+      }
+    } catch (err) {
+      if (state.timer) { clearInterval(state.timer); state.timer = null; }
+      state.busy = false;
+      updateButtons();
+      showAlert(err.message);
+    }
+  }
+
+  async function startJob(mode) {
+    if (state.busy || !state.play || !state.info) return;
+    const info = state.info;
+    const page = (info.pages || [])[state.pageIndex];
+    if (!page) return;
+    const qn = parseInt($('qualitySelect').value, 10) || 0;
+    state.busy = true;
+    $('jobDone').hidden = true;
+    $('jobPanel').hidden = true;
+    updateButtons();
+    try {
+      const { job } = await api('/api/jobs', {
+        method: 'POST',
+        body: {
+          bvid: info.bvid,
+          cid: page.cid,
+          qn,
+          mode,
+          title: info.title,
+          page: page.page,
+        },
+      });
+      state.jobId = job.id;
+      renderJob(job);
+      state.timer = setInterval(pollJob, 500);
+      pollJob();
+    } catch (err) {
+      state.busy = false;
+      updateButtons();
+      showAlert(err.message);
+    }
+  }
+
+  $('downloadVideo').addEventListener('click', () => startJob('video'));
+  $('downloadAudio').addEventListener('click', () => startJob('audio'));
+
+  // ---------- search ----------
+  $('searchForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (state.busy) {
+      showAlert('有下载任务正在进行，请等它完成后再查询其他视频。');
+      return;
+    }
+    const q = $('urlInput').value.trim();
+    if (!q) {
+      showAlert('先粘贴一个 B 站视频链接或 BV 号吧');
+      $('urlInput').focus();
+      return;
+    }
+    const btn = $('searchBtn');
+    btn.disabled = true;
+    btn.textContent = '查询中…';
+    hideAlert();
+    try {
+      const { data } = await api('/api/info?q=' + encodeURIComponent(q));
+      state.info = data;
+      state.play = null;
+      resetJobUI();
+      $('qualitySelect').innerHTML = '';
+      $('qualityHint').textContent = '';
+      $('rawLinks').innerHTML = '';
+      $('rawBox').hidden = true;
+      let idx = 0;
+      const pm = q.match(/[?&]p=(\d+)/i);
+      if (pm && data.pages && data.pages.length) {
+        idx = Math.max(0, Math.min(data.pages.length - 1, parseInt(pm[1], 10) - 1));
+      }
+      state.pageIndex = idx;
+      renderInfo();
+      $('result').hidden = false;
+      $('emptyTips').hidden = true;
+      await loadPlay();
+    } catch (err) {
+      showAlert(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '查询视频';
+    }
+  });
+
+  $('pageSelect').addEventListener('change', async () => {
+    state.pageIndex = parseInt($('pageSelect').value, 10) || 0;
+    resetJobUI();
+    await loadPlay();
+  });
+
+  if (location.protocol === 'file:') {
+    showAlert('你现在是直接打开的 index.html，无法连接本地后端。请先双击 start.command（或运行 python3 server.py --open），再访问 http://127.0.0.1:8787/');
+  }
+  renderLogin();
+  updateButtons();
+})();
+</script>
+</body>
+</html>
