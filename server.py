@@ -940,6 +940,9 @@ def _run_enhance_job(job: dict) -> None:
         rife, esr = _find_enhance_tools()
         interpolate = bool(job.get("interpolate"))
         upscale = bool(job.get("upscale"))
+        interp_factor = int(job.get("interpolateFactor") or 2)
+        if interpolate and interp_factor not in (2, 4):
+            raise UpstreamError("补帧倍率只支持 ×2 或 ×4")
         if interpolate and not rife:
             raise UpstreamError("未找到 RIFE 补帧工具，请运行 python3 setup_enhance.py 安装")
         if upscale and not esr:
@@ -997,16 +1000,17 @@ def _run_enhance_job(job: dict) -> None:
             out_dir = work / "interpolated"
             out_dir.mkdir()
             job["phase"] = "interpolating"
-            job["message"] = f"AI 补帧 ×2（RIFE，共 {total} 帧）…"
+            job["message"] = f"AI 补帧 ×{interp_factor}（RIFE，共 {total} 帧）…"
             _run_enhance_tool(
                 [
                     rife, "-i", str(stage_dir), "-o", str(out_dir),
+                    "-n", str(total * interp_factor),
                     "-m", str(Path(rife).parent / RIFE_MODEL),
                 ],
                 Path(rife).parent,
                 work / "rife.log",
                 out_dir,
-                total * 2,
+                total * interp_factor,
                 job,
                 base,
                 85 - base,
@@ -1015,7 +1019,7 @@ def _run_enhance_job(job: dict) -> None:
             stage_dir = out_dir
 
         frames_out = _count_pngs(stage_dir)
-        expected = total * (2 if interpolate else 1)
+        expected = total * (interp_factor if interpolate else 1)
         if frames_out != expected:
             raise UpstreamError(
                 f"画面帧处理数量不对（应有 {expected} 帧，实际 {frames_out} 帧），请重试"
@@ -1024,7 +1028,7 @@ def _run_enhance_job(job: dict) -> None:
         job["phase"] = "encoding"
         job["message"] = "编码输出 MP4（保留原音频）…"
         out_file = str(DOWNLOAD_DIR / f"{job['id']}.mp4")
-        out_fps = fps * (2 if interpolate else 1)
+        out_fps = fps * (interp_factor if interpolate else 1)
         _run_ffmpeg(
             [
                 ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
@@ -1039,9 +1043,9 @@ def _run_enhance_job(job: dict) -> None:
         )
         job["file"] = out_file
         if interpolate and upscale:
-            tag = "AI增强 补帧+超分"
+            tag = f"AI增强 补帧×{interp_factor}+超分"
         elif interpolate:
-            tag = "AI增强 补帧"
+            tag = f"AI增强 补帧×{interp_factor}"
         else:
             tag = "AI增强 超分"
         stem = os.path.splitext(job.get("sourceName") or "video.mp4")[0] or "video"
@@ -1064,6 +1068,12 @@ def create_enhance_job(payload: dict) -> dict:
     source_id = str(payload.get("jobId") or "")
     interpolate = bool(payload.get("interpolate"))
     upscale = bool(payload.get("upscale"))
+    try:
+        interp_factor = int(payload.get("interpolateFactor") or 2)
+    except (TypeError, ValueError):
+        raise UpstreamError("补帧倍率只支持 ×2 或 ×4") from None
+    if interpolate and interp_factor not in (2, 4):
+        raise UpstreamError("补帧倍率只支持 ×2 或 ×4")
     if not interpolate and not upscale:
         raise UpstreamError("AI 增强至少需要选择「补帧」或「超分」中的一项")
     with _JOBS_LOCK:
@@ -1109,6 +1119,7 @@ def create_enhance_job(payload: dict) -> dict:
         "sourceFile": source["file"],
         "sourceName": source.get("filename") or "video.mp4",
         "interpolate": interpolate,
+        "interpolateFactor": interp_factor,
         "upscale": upscale,
     }
     with _JOBS_LOCK:

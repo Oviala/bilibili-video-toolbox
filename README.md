@@ -13,7 +13,7 @@
 - 音频：只下载最高码率音频，输出 M4A（Hi-Res 则输出 FLAC）
 - 带下载进度，完成后点「保存到本地」
 - 可选：用手机 B 站 App 扫码登录，按账号权限解锁更高清晰度；也保留手动粘贴 `SESSDATA` 的备用方式
-- 可选：下载完成后在本机用 RIFE 做 AI 补帧（×2）、用 Real-ESRGAN 做 AI 超分（×2），可单选或同时启用
+- 可选：下载完成后在本机用 RIFE 做 AI 补帧（×2 / ×4，30fps 源选 ×4 可到 120fps）、用 Real-ESRGAN 做 AI 超分（×2），可单选或同时启用
 - 备用：单独下载未合并的原始视频流 / 音频流（m4s）
 
 ## 快速开始
@@ -99,8 +99,10 @@ ffmpeg -i audio.m4s -vn -c:a copy -movflags +faststart out.m4a
 
 | 选项 | 工具 | 效果 |
 | --- | --- | --- |
-| AI 补帧 ×2 | RIFE（rife-ncnn-vulkan） | 帧率翻倍，动作更顺滑 |
+| AI 补帧（×2 / ×4） | RIFE（rife-ncnn-vulkan） | 帧率翻倍或翻 4 倍；30fps 源选 ×4 即 120fps（较慢） |
 | AI 超分 ×2 | Real-ESRGAN（realesrgan-ncnn-vulkan） | 分辨率翻倍，画面更清晰（较慢） |
+
+页面里「AI 补帧」的倍率可选 ×2 / ×4，默认 ×4。如果原视频本身是 60fps，选 ×2 就可以到 120fps；选 ×4 时耗时和临时磁盘占用也会增加。
 
 首次使用先安装工具（一次即可，约 470MB 下载、530MB 磁盘）：
 
@@ -122,6 +124,7 @@ python3 setup_enhance.py
 - **8787 端口被占用**：`python3 server.py --port 8788 --open`。
 - **下载报 403 / 567**：B 站 CDN 有时会拦截，稍等后重试；工具目前给下载请求带 `Range: bytes=0-` 来避免这类拦截。
 - **页面没有「AI 增强」面板**：需要先下载完成一个视频；如果提示未安装工具，先运行 `python3 setup_enhance.py`。
+- **想输出 120fps**：在「AI 补帧」旁的倍率框里选 ×4（默认）；如果原视频本来就是 60fps，选 ×2 就够。
 - **SSL 证书报错**：`python3 -m pip install --user certifi`；后端也会自动尝试 `/etc/ssl/cert.pem`。
 - **b23.tv 短链打不开**：会跟随跳转解析 BV 号；失败时直接粘贴 BV 号。
 - **视频需要充电 / 仅会员可见**：无法绕过，请使用有权限的账号。
@@ -171,7 +174,7 @@ bilibili-video-toolbox/
 | GET | `/api/job?id=...` | 轮询任务进度 |
 | GET | `/api/job-file?id=...` | 下载合并好的文件（支持 Range） |
 | GET | `/api/enhance/status` | 检查 RIFE / Real-ESRGAN 是否已安装 |
-| POST | `/api/enhance` | 对已完成的视频下载任务创建 AI 增强 `{jobId,interpolate,upscale}` |
+| POST | `/api/enhance` | 对已完成的视频下载任务创建 AI 增强 `{jobId,interpolate,upscale,interpolateFactor}`；倍率为 2 或 4 |
 | GET | `/api/stream?token=...&dl=1&name=...` | 代理单个原始流（token 由后端签发，2 小时有效） |
 | GET | `/api/health` | 健康检查 |
 

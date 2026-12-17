@@ -304,6 +304,11 @@
   .enh-opt { display: flex; align-items: flex-start; gap: 7px; cursor: pointer; color: var(--ink); }
   .enh-opt input { margin-top: 3px; accent-color: var(--pink-deep); }
   .enh-opt small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 1px; }
+  .enh-rate {
+    align-self: flex-start; border: 1px solid #e6dff0; border-radius: 8px;
+    padding: 5px 8px; background: #fff; color: var(--ink); font-size: 13px;
+  }
+  .enh-rate:disabled { opacity: .5; }
   .enhance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .enh-src-link { font-size: 12.5px; color: #2b6cb0; text-decoration: none; }
   .enh-src-link:hover { text-decoration: underline; }
@@ -494,12 +499,16 @@
       <details id="enhanceBox" class="enhance-box" hidden>
         <summary>✨ AI 增强（可选）：补帧更流畅 / 超分更清晰</summary>
         <div class="enhance-body">
-          <p class="enhance-lead">原视频下载完成后，可以在本机继续用 RIFE 补帧、Real-ESRGAN 超分，生成新的 MP4（保留原音频）。</p>
+          <p class="enhance-lead">原视频下载完成后，可以在本机继续用 RIFE 补帧（×2 / ×4）、Real-ESRGAN 超分，生成新的 MP4（保留原音频）。</p>
           <div class="enhance-opts">
             <label class="enh-opt">
               <input type="checkbox" id="enhInterp" checked>
-              <span><b>AI 补帧 ×2</b><small>帧率翻倍，动作更顺滑</small></span>
+              <span><b>AI 补帧</b><small>×4：30fps 源 → 120fps；×2：翻倍</small></span>
             </label>
+            <select id="enhInterpRate" class="enh-rate" aria-label="AI 补帧倍率" title="AI 补帧倍率">
+              <option value="2">×2</option>
+              <option value="4" selected>×4</option>
+            </select>
             <label class="enh-opt">
               <input type="checkbox" id="enhUpscale">
               <span><b>AI 超分 ×2</b><small>分辨率翻倍，画面更清晰（较慢）</small></span>
@@ -1043,6 +1052,7 @@
     const none = !$('enhInterp').checked && !$('enhUpscale').checked;
     $('enhanceBtn').disabled = state.busy || !st || !st.installed || none;
     $('enhInterp').disabled = state.busy;
+    $('enhInterpRate').disabled = state.busy || !$('enhInterp').checked;
     $('enhUpscale').disabled = state.busy;
   }
 
@@ -1070,7 +1080,7 @@
     const interpolate = $('enhInterp').checked;
     const upscale = $('enhUpscale').checked;
     if (!interpolate && !upscale) {
-      showAlert('请至少勾选「AI 补帧 ×2」或「AI 超分 ×2」中的一项。');
+      showAlert('请至少勾选「AI 补帧」或「AI 超分 ×2」中的一项。');
       return;
     }
     state.busy = true;
@@ -1081,7 +1091,12 @@
     try {
       const { job } = await api('/api/enhance', {
         method: 'POST',
-        body: { jobId: ready.id, interpolate, upscale },
+        body: {
+          jobId: ready.id,
+          interpolate,
+          upscale,
+          interpolateFactor: Number($('enhInterpRate').value),
+        },
       });
       state.jobId = job.id;
       renderJob(job);
