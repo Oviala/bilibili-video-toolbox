@@ -27,6 +27,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -43,6 +44,9 @@ DATA_DIR = BASE_DIR / ".data"
 DOWNLOAD_DIR = DATA_DIR / "downloads"
 INDEX_FILE = BASE_DIR / "index.html"
 QRCODE_JS_FILE = BASE_DIR / "qrcode.min.js"
+ENHANCE_DIR = BASE_DIR / "bin" / "enhance"
+ENHANCE_TMP_DIR = DATA_DIR / "enhance"
+RIFE_MODEL = "rife-v4.6"
 
 UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -621,11 +625,17 @@ def _cleanup_old_files() -> None:
                     pass
     except OSError:
         pass
-
-
-def _run_ffmpeg(cmd: list[str]) -> None:
     try:
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=1800)
+        for p in ENHANCE_TMP_DIR.iterdir():
+            if p.is_dir() and p.stat().st_mtime < cutoff:
+                shutil.rmtree(p, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def _run_ffmpeg(cmd: list[str], timeout: int = 1800) -> None:
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
     except FileNotFoundError:
         raise UpstreamError("未找到 ffmpeg，无法合并音视频") from None
     except subprocess.TimeoutExpired:
@@ -657,6 +667,7 @@ def _download_one(
                     "Referer": "https://www.bilibili.com/",
                     "Accept": "*/*",
                     "Accept-Encoding": "identity",
+                    "Range": "bytes=0-",
                 },
             )
             with urllib.request.urlopen(req, timeout=60, context=SSL_CONTEXT) as resp:
@@ -803,6 +814,307 @@ def _run_job(job: dict, bvid: str, cid: int, qn: int, title: str, page: int, coo
             except OSError:
                 pass
         job["cookie"] = ""
+
+
+def _find_enhance_tools() -> tuple[str | None, str | None]:
+    """返回 (RIFE 可执行文件, Real-ESRGAN 可执行文件)，未安装则为 None。"""
+    rife = None
+    for name in ("rife-ncnn-vulkan", "rife-ncnn-vulkan.exe"):
+        p = ENHANCE_DIR / "rife" / name
+        if p.is_file() and os.access(p, os.X_OK) and (p.parent / RIFE_MODEL).is_dir():
+            rife = str(p)
+            break
+    esr = None
+    for name in ("realesrgan-ncnn-vulkan", "realesrgan-ncnn-vulkan.exe"):
+        p = ENHANCE_DIR / "realesrgan" / name
+        if p.is_file() and os.access(p, os.X_OK) and (p.parent / "models").is_dir():
+            esr = str(p)
+            break
+    return rife, esr
+
+
+def enhance_status() -> dict:
+    rife, esr = _find_enhance_tools()
+    missing = [n for n, ok in (("RIFE 补帧", bool(rife)), ("Real-ESRGAN 超分", bool(esr))) if not ok]
+    hint = ""
+    if missing:
+        hint = (
+            "缺少 " + "、".join(missing) + "：请在 bilibili-tool 目录运行 "
+            "python3 setup_enhance.py 安装（约 480MB 下载）。"
+        )
+    return {
+        "installed": not missing,
+        "rife": bool(rife),
+        "realesrgan": bool(esr),
+        "missing": missing,
+        "hint": hint,
+    }
+
+
+def _probe_fps(path: str) -> float:
+    ffmpeg = _find_ffmpeg()
+    if not ffmpeg:
+        raise UpstreamError("未找到 ffmpeg，无法处理 AI 增强")
+    try:
+        proc = subprocess.run(
+            [ffmpeg, "-hide_banner", "-i", path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            timeout=60,
+        )
+    except subprocess.TimeoutExpired:
+        raise UpstreamError("读取视频信息超时") from None
+    text = proc.stderr.decode("utf-8", "ignore")
+    m = re.search(r"(\d+(?:\.\d+)?)\s+fps", text)
+    if not m:
+        raise UpstreamError("无法读取视频帧率，不能进行 AI 增强")
+    fps = float(m.group(1))
+    if fps <= 0 or fps > 240:
+        raise UpstreamError("视频帧率异常，不能进行 AI 增强")
+    return fps
+
+
+def _count_pngs(folder: Path) -> int:
+    try:
+        return sum(1 for _ in folder.glob("*.png"))
+    except OSError:
+        return 0
+
+
+def _run_enhance_tool(
+    cmd: list[str],
+    cwd: Path,
+    log_path: Path,
+    out_dir: Path,
+    total: int,
+    job: dict,
+    pct_start: int,
+    pct_span: int,
+    label: str,
+) -> None:
+    """运行增强工具，并按输出帧数更新任务百分比。"""
+    try:
+        log = open(log_path, "wb")
+    except OSError as exc:
+        raise UpstreamError(f"无法写入 AI 增强日志：{exc}") from None
+    try:
+        try:
+            proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=log, stderr=subprocess.STDOUT)
+        except OSError as exc:
+            raise UpstreamError(f"{label} 启动失败：{exc}") from None
+        try:
+            while proc.poll() is None:
+                done = _count_pngs(out_dir)
+                if total > 0:
+                    pct = int(pct_start + pct_span * min(1.0, done / total))
+                    if pct > job.get("percent", 0):
+                        job["percent"] = pct
+                time.sleep(0.4)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        ok = proc.returncode == 0
+        rc = proc.returncode
+    finally:
+        log.close()
+    if not ok:
+        tail = ""
+        try:
+            lines = [x.strip() for x in log_path.read_text("utf-8", "ignore").splitlines() if x.strip()]
+            tail = " | ".join(lines[-3:])[:300]
+        except OSError:
+            pass
+        raise UpstreamError(f"{label} 处理失败：{tail or ('退出码 %s' % rc)}")
+
+
+def _run_enhance_job(job: dict) -> None:
+    work: Path | None = None
+    try:
+        source = job.get("sourceFile") or ""
+        if not source or not os.path.isfile(source):
+            raise UpstreamError("原视频文件不存在或已被清理，请重新下载后再试")
+        ffmpeg = _find_ffmpeg()
+        if not ffmpeg:
+            raise UpstreamError("未找到 ffmpeg，无法进行 AI 增强")
+        rife, esr = _find_enhance_tools()
+        interpolate = bool(job.get("interpolate"))
+        upscale = bool(job.get("upscale"))
+        if interpolate and not rife:
+            raise UpstreamError("未找到 RIFE 补帧工具，请运行 python3 setup_enhance.py 安装")
+        if upscale and not esr:
+            raise UpstreamError("未找到 Real-ESRGAN 超分工具，请运行 python3 setup_enhance.py 安装")
+
+        fps = _probe_fps(source)
+        ENHANCE_TMP_DIR.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=job["id"] + "-", dir=str(ENHANCE_TMP_DIR)))
+        job["workdir"] = str(work)
+        frames_in = work / "in"
+        frames_in.mkdir()
+
+        job["phase"] = "extracting"
+        job["message"] = "提取视频帧…"
+        job["percent"] = 2
+        _run_ffmpeg(
+            [
+                ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                "-i", source, "-fps_mode", "passthrough", str(frames_in / "%08d.png"),
+            ],
+            timeout=2 * 3600,
+        )
+        total = _count_pngs(frames_in)
+        if total <= 0:
+            raise UpstreamError("视频中没有可处理的画面")
+        job["percent"] = 10
+
+        stage_dir = frames_in
+        base = 10
+        if upscale:
+            out_dir = work / "upscaled"
+            out_dir.mkdir()
+            job["phase"] = "upscaling"
+            job["message"] = f"AI 超分 ×2（Real-ESRGAN，共 {total} 帧）…"
+            _run_enhance_tool(
+                [
+                    esr, "-i", str(stage_dir), "-o", str(out_dir),
+                    "-n", "realesr-animevideov3", "-s", "2", "-f", "png",
+                ],
+                Path(esr).parent,
+                work / "realesrgan.log",
+                out_dir,
+                total,
+                job,
+                10,
+                45,
+                "Real-ESRGAN 超分",
+            )
+            stage_dir = out_dir
+            base = 55
+            job["percent"] = base
+            job["message"] = "AI 超分完成"
+
+        if interpolate:
+            out_dir = work / "interpolated"
+            out_dir.mkdir()
+            job["phase"] = "interpolating"
+            job["message"] = f"AI 补帧 ×2（RIFE，共 {total} 帧）…"
+            _run_enhance_tool(
+                [
+                    rife, "-i", str(stage_dir), "-o", str(out_dir),
+                    "-m", str(Path(rife).parent / RIFE_MODEL),
+                ],
+                Path(rife).parent,
+                work / "rife.log",
+                out_dir,
+                total * 2,
+                job,
+                base,
+                85 - base,
+                "RIFE 补帧",
+            )
+            stage_dir = out_dir
+
+        frames_out = _count_pngs(stage_dir)
+        expected = total * (2 if interpolate else 1)
+        if frames_out != expected:
+            raise UpstreamError(
+                f"画面帧处理数量不对（应有 {expected} 帧，实际 {frames_out} 帧），请重试"
+            )
+        job["percent"] = 88
+        job["phase"] = "encoding"
+        job["message"] = "编码输出 MP4（保留原音频）…"
+        out_file = str(DOWNLOAD_DIR / f"{job['id']}.mp4")
+        out_fps = fps * (2 if interpolate else 1)
+        _run_ffmpeg(
+            [
+                ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                "-framerate", f"{out_fps:.6f}",
+                "-i", str(stage_dir / "%08d.png"),
+                "-i", source,
+                "-map", "0:v:0", "-map", "1:a:0?",
+                "-c:v", "libx264", "-crf", "18", "-preset", "fast", "-pix_fmt", "yuv420p",
+                "-c:a", "copy", "-movflags", "+faststart", "-shortest", out_file,
+            ],
+            timeout=4 * 3600,
+        )
+        job["file"] = out_file
+        if interpolate and upscale:
+            tag = "AI增强 补帧+超分"
+        elif interpolate:
+            tag = "AI增强 补帧"
+        else:
+            tag = "AI增强 超分"
+        stem = os.path.splitext(job.get("sourceName") or "video.mp4")[0] or "video"
+        job["filename"] = f"{stem} · {tag}.mp4"
+        job["size"] = os.path.getsize(out_file)
+        job["percent"] = 100
+        job["phase"] = "done"
+        job["message"] = "AI 增强完成"
+    except Exception as exc:  # noqa: BLE001
+        job["phase"] = "error"
+        job["error"] = str(exc)
+        job["message"] = "AI 增强失败"
+    finally:
+        if work is not None:
+            shutil.rmtree(work, ignore_errors=True)
+        job.pop("workdir", None)
+
+
+def create_enhance_job(payload: dict) -> dict:
+    source_id = str(payload.get("jobId") or "")
+    interpolate = bool(payload.get("interpolate"))
+    upscale = bool(payload.get("upscale"))
+    if not interpolate and not upscale:
+        raise UpstreamError("AI 增强至少需要选择「补帧」或「超分」中的一项")
+    with _JOBS_LOCK:
+        source = JOBS.get(source_id)
+    if (
+        not source
+        or source.get("phase") != "done"
+        or source.get("mode") != "video"
+        or not source.get("file")
+        or not os.path.isfile(source.get("file") or "")
+    ):
+        raise UpstreamError("请先完成原视频下载，再进行 AI 增强")
+    rife, esr = _find_enhance_tools()
+    missing = []
+    if interpolate and not rife:
+        missing.append("RIFE 补帧")
+    if upscale and not esr:
+        missing.append("Real-ESRGAN 超分")
+    if missing:
+        raise UpstreamError(
+            "缺少 AI 增强工具（" + "、".join(missing) + "）。请在 bilibili-tool 目录运行 "
+            "python3 setup_enhance.py 安装（约 480MB 下载）。"
+        )
+
+    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    ENHANCE_TMP_DIR.mkdir(parents=True, exist_ok=True)
+    _cleanup_jobs()
+    job = {
+        "id": secrets.token_hex(8),
+        "created": time.time(),
+        "mode": "enhance",
+        "phase": "queued",
+        "message": "排队中…",
+        "percent": 0,
+        "downloaded": 0,
+        "total": 0,
+        "file": None,
+        "filename": None,
+        "error": None,
+        "size": 0,
+        "cookie": "",
+        "sourceJobId": source_id,
+        "sourceFile": source["file"],
+        "sourceName": source.get("filename") or "video.mp4",
+        "interpolate": interpolate,
+        "upscale": upscale,
+    }
+    with _JOBS_LOCK:
+        JOBS[job["id"]] = job
+    threading.Thread(target=_run_enhance_job, args=(job,), daemon=True).start()
+    return job
 
 
 def _public_job(job: dict) -> dict:
@@ -1119,6 +1431,18 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 key = self._q(query, "key")
                 self._json(200, {"ok": True, "data": fetch_qr_poll(key)})
+            elif path == "/api/enhance/status":
+                if self.command == "POST":
+                    self._json(405, {"ok": False, "error": "不支持的请求方法"})
+                    return
+                self._json(200, {"ok": True, "data": enhance_status()})
+            elif path == "/api/enhance":
+                if self.command != "POST":
+                    self._json(405, {"ok": False, "error": "请使用 POST"})
+                    return
+                payload = self._read_json_body()
+                job = create_enhance_job(payload)
+                self._json(200, {"ok": True, "job": _public_job(job)})
             elif path == "/api/stream":
                 token = self._q(query, "token")
                 with _STREAMS_LOCK:
@@ -1211,6 +1535,7 @@ def main() -> None:
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    ENHANCE_TMP_DIR.mkdir(parents=True, exist_ok=True)
     _cleanup_old_files()
 
     try:
@@ -1227,6 +1552,10 @@ def main() -> None:
     print("  按 Ctrl+C 停止；关闭这个终端也会停止服务")
     if not _find_ffmpeg():
         print("  ⚠️ 未找到 ffmpeg，视频/音频合并下载将不可用（详见 README）")
+    if enhance_status()["installed"]:
+        print("  AI 增强：RIFE 补帧 + Real-ESRGAN 超分已就绪")
+    else:
+        print("  提示：AI 增强工具未安装，可在 bilibili-tool 目录运行 python3 setup_enhance.py")
     if args.open:
         threading.Timer(0.5, _open_browser, args=(url,)).start()
     try:

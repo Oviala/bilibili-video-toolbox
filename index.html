@@ -286,6 +286,30 @@
   }
   .raw-links a:hover { text-decoration: underline; }
 
+  .enhance-box {
+    margin-top: 14px; padding: 0 16px 4px;
+    border: 1px solid #eadcf7; border-radius: 14px;
+    background: linear-gradient(135deg, #fbf7ff, #fff8fb);
+  }
+  .enhance-box > summary {
+    cursor: pointer; padding: 12px 0; font-size: 13.5px; font-weight: 600;
+    color: #5c447a; list-style: none; user-select: none;
+  }
+  .enhance-box > summary::-webkit-details-marker { display: none; }
+  .enhance-box > summary::after { content: "▾"; float: right; opacity: .6; }
+  .enhance-box[open] > summary::after { transform: rotate(180deg); }
+  .enhance-body { padding: 0 0 12px; font-size: 13px; color: var(--sub); }
+  .enhance-lead { margin: 0 0 10px; }
+  .enhance-opts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 12px; }
+  .enh-opt { display: flex; align-items: flex-start; gap: 7px; cursor: pointer; color: var(--ink); }
+  .enh-opt input { margin-top: 3px; accent-color: var(--pink-deep); }
+  .enh-opt small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 1px; }
+  .enhance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .enh-src-link { font-size: 12.5px; color: #2b6cb0; text-decoration: none; }
+  .enh-src-link:hover { text-decoration: underline; }
+  .enhance-actions .hint { flex: 1 1 220px; }
+  .enhance-actions .hint.bad { color: var(--danger); }
+
   .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 34px; }
   .step {
     background: rgba(255, 255, 255, .72); border: 1px solid rgba(232, 236, 243, .9);
@@ -320,6 +344,7 @@
     .download-card { padding: 16px; }
     .login-box { flex-basis: 100%; }
     .actions .btn-lg { flex: 1 1 100%; }
+    .enhance-actions .btn { flex: 1 1 100%; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -337,7 +362,7 @@
 <main class="wrap">
   <section class="hero">
     <h1>粘贴链接，下载你想要的视频内容</h1>
-    <p class="lead">读取视频信息，下载合并好的 MP4，或者只保存音频。</p>
+    <p class="lead">读取视频信息，下载合并好的 MP4 或音频；下载后还能在本机 AI 补帧 / 超分。</p>
     <form id="searchForm" class="search" autocomplete="off">
       <span class="search-icon" aria-hidden="true">🔗</span>
       <input id="urlInput" type="text" inputmode="url" spellcheck="false"
@@ -466,6 +491,29 @@
         </div>
       </div>
 
+      <details id="enhanceBox" class="enhance-box" hidden>
+        <summary>✨ AI 增强（可选）：补帧更流畅 / 超分更清晰</summary>
+        <div class="enhance-body">
+          <p class="enhance-lead">原视频下载完成后，可以在本机继续用 RIFE 补帧、Real-ESRGAN 超分，生成新的 MP4（保留原音频）。</p>
+          <div class="enhance-opts">
+            <label class="enh-opt">
+              <input type="checkbox" id="enhInterp" checked>
+              <span><b>AI 补帧 ×2</b><small>帧率翻倍，动作更顺滑</small></span>
+            </label>
+            <label class="enh-opt">
+              <input type="checkbox" id="enhUpscale">
+              <span><b>AI 超分 ×2</b><small>分辨率翻倍，画面更清晰（较慢）</small></span>
+            </label>
+          </div>
+          <div class="enhance-actions">
+            <button id="enhanceBtn" class="btn btn-primary btn-sm" type="button">✨ 开始 AI 增强</button>
+            <a id="enhSourceLink" class="enh-src-link" href="#">保存原视频</a>
+            <span id="enhanceStatus" class="hint"></span>
+          </div>
+          <p class="micro">增强在本机完成，不上传云端。长视频耗时较久，建议先用短视频试一下；处理期间请保持页面打开。</p>
+        </div>
+      </details>
+
       <details id="rawBox" class="raw-box" hidden>
         <summary>备用：分别下载原始视频流 / 音频流</summary>
         <p>常规下载用上面的按钮即可。这里是在未合并前的 DASH 原始流，只有需要自行处理时才用。</p>
@@ -488,7 +536,7 @@
     <div class="step">
       <div class="num">3</div>
       <h3>下载并保存</h3>
-      <p>视频流和音频流会在本机用 ffmpeg 无损合并成 MP4，完成后点「保存到本地」即可。</p>
+      <p>视频流和音频流会在本机用 ffmpeg 无损合并成 MP4，完成后点「保存到本地」即可；还可在下载后用 AI 补帧 / 超分。</p>
     </div>
   </section>
 </main>
@@ -513,6 +561,8 @@
     jobId: null,
     busy: false,
     timer: null,
+    readyVideoJob: null,
+    enhanceStatus: null,
   };
 
   // ---------- formatting ----------
@@ -721,6 +771,7 @@
     $('downloadAudio').disabled = state.busy || !hasPlay;
     $('qualitySelect').disabled = state.busy || !hasPlay;
     $('pageSelect').disabled = state.busy;
+    updateEnhanceUI();
   }
 
   // ---------- load playback info ----------
@@ -968,14 +1019,99 @@
     }
   });
 
+  // ---------- AI enhancement ----------
+  function updateEnhanceUI() {
+    const box = $('enhanceBox');
+    const ready = state.readyVideoJob;
+    box.hidden = !ready;
+    if (!ready) return;
+
+    const st = state.enhanceStatus;
+    const stEl = $('enhanceStatus');
+    let text = '正在检查 AI 增强工具…';
+    if (st) {
+      if (st.installed) {
+        text = '工具已就绪：RIFE 补帧 + Real-ESRGAN 超分（本机处理）';
+      } else if (st.hint) {
+        text = st.hint;
+      } else {
+        text = '尚未安装 AI 增强工具（缺少：' + (st.missing || []).join('、') + '）';
+      }
+    }
+    stEl.textContent = text;
+    stEl.classList.toggle('bad', !!(st && !st.installed));
+    const none = !$('enhInterp').checked && !$('enhUpscale').checked;
+    $('enhanceBtn').disabled = state.busy || !st || !st.installed || none;
+    $('enhInterp').disabled = state.busy;
+    $('enhUpscale').disabled = state.busy;
+  }
+
+  async function refreshEnhanceStatus() {
+    try {
+      const { data } = await api('/api/enhance/status');
+      state.enhanceStatus = data;
+    } catch (err) {
+      state.enhanceStatus = {
+        installed: false,
+        missing: [],
+        hint: '读取 AI 增强工具状态失败：' + err.message,
+      };
+    }
+    updateEnhanceUI();
+  }
+
+  async function startEnhance() {
+    if (state.busy) return;
+    const ready = state.readyVideoJob;
+    if (!ready) {
+      showAlert('请先下载一个视频，再进行 AI 增强。');
+      return;
+    }
+    const interpolate = $('enhInterp').checked;
+    const upscale = $('enhUpscale').checked;
+    if (!interpolate && !upscale) {
+      showAlert('请至少勾选「AI 补帧 ×2」或「AI 超分 ×2」中的一项。');
+      return;
+    }
+    state.busy = true;
+    $('jobDone').hidden = true;
+    $('jobPanel').hidden = true;
+    $('jobPanel').classList.remove('error', 'done');
+    updateButtons();
+    try {
+      const { job } = await api('/api/enhance', {
+        method: 'POST',
+        body: { jobId: ready.id, interpolate, upscale },
+      });
+      state.jobId = job.id;
+      renderJob(job);
+      state.timer = setInterval(pollJob, 500);
+      pollJob();
+    } catch (err) {
+      state.busy = false;
+      updateButtons();
+      showAlert(err.message);
+    }
+  }
+
+  $('enhanceBtn').addEventListener('click', startEnhance);
+  $('enhInterp').addEventListener('change', updateEnhanceUI);
+  $('enhUpscale').addEventListener('change', updateEnhanceUI);
+  $('enhanceBox').addEventListener('toggle', () => {
+    if ($('enhanceBox').open) refreshEnhanceStatus();
+  });
+
   // ---------- download job ----------
   function resetJobUI() {
     if (state.timer) { clearInterval(state.timer); state.timer = null; }
     state.jobId = null;
     state.busy = false;
+    state.readyVideoJob = null;
     $('jobPanel').hidden = true;
     $('jobPanel').classList.remove('error', 'done');
     $('jobDone').hidden = true;
+    $('enhanceBox').hidden = true;
+    $('enhanceBox').open = false;
     updateButtons();
   }
 
@@ -996,6 +1132,8 @@
       detail.textContent = [fmtBytes(job.size), job.filename].filter(Boolean).join(' · ');
     } else if (job.total > 0) {
       detail.textContent = `已传输 ${fmtBytes(job.downloaded)} / ${fmtBytes(job.total)}`;
+    } else if (job.mode === 'enhance') {
+      detail.textContent = '正在本机处理画面，请保持页面打开…';
     } else {
       detail.textContent = '正在准备…';
     }
@@ -1020,8 +1158,18 @@
       if (job.done || job.phase === 'error') {
         if (state.timer) { clearInterval(state.timer); state.timer = null; }
         state.busy = false;
+        if (job.done && job.mode === 'video') {
+          state.readyVideoJob = { id: job.id, filename: job.filename };
+          $('enhSourceLink').href = job.fileUrl;
+          $('enhanceBox').open = true;
+          refreshEnhanceStatus();
+        }
         updateButtons();
-        if (job.done) showAlert('文件已准备好，点击「保存到本地」即可。', 'ok');
+        if (job.done) {
+          showAlert(job.mode === 'enhance'
+            ? 'AI 增强完成，点击「保存到本地」即可。'
+            : '文件已准备好，点击「保存到本地」即可。', 'ok');
+        }
       }
     } catch (err) {
       if (state.timer) { clearInterval(state.timer); state.timer = null; }
@@ -1038,6 +1186,8 @@
     if (!page) return;
     const qn = parseInt($('qualitySelect').value, 10) || 0;
     state.busy = true;
+    state.readyVideoJob = null;
+    $('enhanceBox').open = false;
     $('jobDone').hidden = true;
     $('jobPanel').hidden = true;
     updateButtons();
@@ -1121,6 +1271,7 @@
     showAlert('你现在是直接打开的 index.html，无法连接本地后端。请先双击 start.command（或运行 python3 server.py --open），再访问 http://127.0.0.1:8787/');
   }
   renderLogin();
+  refreshEnhanceStatus();
   updateButtons();
 })();
 </script>

@@ -1,6 +1,6 @@
 # B 站视频工具箱
 
-一页 HTML + 一个本地小后端：粘贴 B 站视频链接，读取视频信息，下载合并好的 MP4 视频或单独的 M4A 音频。
+一页 HTML + 一个本地小后端：粘贴 B 站视频链接，读取视频信息，下载合并好的 MP4 视频或单独的 M4A 音频；下载后还能在本机用 AI 补帧 / 超分。
 
 ![界面预览](preview.png)
 
@@ -13,6 +13,7 @@
 - 音频：只下载最高码率音频，输出 M4A（Hi-Res 则输出 FLAC）
 - 带下载进度，完成后点「保存到本地」
 - 可选：用手机 B 站 App 扫码登录，按账号权限解锁更高清晰度；也保留手动粘贴 `SESSDATA` 的备用方式
+- 可选：下载完成后在本机用 RIFE 做 AI 补帧（×2）、用 Real-ESRGAN 做 AI 超分（×2），可单选或同时启用
 - 备用：单独下载未合并的原始视频流 / 音频流（m4s）
 
 ## 快速开始
@@ -92,12 +93,35 @@ ffmpeg -i video.m4s -i audio.m4s -map 0:v:0 -map 1:a:0 -c copy -movflags +fastst
 ffmpeg -i audio.m4s -vn -c:a copy -movflags +faststart out.m4a
 ```
 
+## AI 增强（可选）
+
+下载完成「视频 MP4（含音频）」后，页面会出现「✨ AI 增强」面板：
+
+| 选项 | 工具 | 效果 |
+| --- | --- | --- |
+| AI 补帧 ×2 | RIFE（rife-ncnn-vulkan） | 帧率翻倍，动作更顺滑 |
+| AI 超分 ×2 | Real-ESRGAN（realesrgan-ncnn-vulkan） | 分辨率翻倍，画面更清晰（较慢） |
+
+首次使用先安装工具（一次即可，约 470MB 下载、530MB 磁盘）：
+
+```sh
+python3 setup_enhance.py
+```
+
+工具会装到 `bin/enhance/`（已 gitignore）。安装脚本目前支持 macOS（RIFE 来自 nihui/rife-ncnn-vulkan，Real-ESRGAN 来自 xinntao/Real-ESRGAN 的官方 Release）。装完重新启动一次 `start.command`（或刷新页面即可看到工具状态）。
+
+- 处理在本机完成，不会上传云端；需要 ffmpeg 和可用的 Vulkan 显卡。
+- 耗时与视频长度有关：长视频可能很久，建议先用短视频试一下；处理期间请保持页面打开。
+- 增强结果会重新编码为 MP4（H.264 + 原音频），不是无损；原视频不会被覆盖，面板里保留「保存原视频」链接。
+
 ## 常见问题
 
 - **提示 -412 / 请求过于频繁**：B 站风控，稍等片刻再试。
 - **登录了还是 480P**：账号没有更高权限，或登录凭据已过期（退出后重新扫码 / 重新复制一次）。
 - **二维码过期或扫码没反应**：点「刷新二维码」重新生成；二维码只在登录面板展开时轮询，收起面板后需重新展开。
 - **8787 端口被占用**：`python3 server.py --port 8788 --open`。
+- **下载报 403 / 567**：B 站 CDN 有时会拦截，稍等后重试；工具目前给下载请求带 `Range: bytes=0-` 来避免这类拦截。
+- **页面没有「AI 增强」面板**：需要先下载完成一个视频；如果提示未安装工具，先运行 `python3 setup_enhance.py`。
 - **SSL 证书报错**：`python3 -m pip install --user certifi`；后端也会自动尝试 `/etc/ssl/cert.pem`。
 - **b23.tv 短链打不开**：会跟随跳转解析 BV 号；失败时直接粘贴 BV 号。
 - **视频需要充电 / 仅会员可见**：无法绕过，请使用有权限的账号。
@@ -119,8 +143,10 @@ bilibili-video-toolbox/
 ├── server.py       本地后端：B 站接口转发、WBI 签名、下载任务、ffmpeg 合并
 ├── qrcode.min.js   二维码生成库（qrcode-generator 1.4.4，MIT，本地内置）
 ├── qrcode-LICENSE.txt  qrcode-generator 的 MIT 许可证
+├── setup_enhance.py  下载并安装 AI 增强工具（需要时手动运行）
 ├── start.command   macOS 双击启动（已 chmod +x）
 ├── bin/ffmpeg      可选的 ffmpeg 可执行文件（已 gitignore，不入库）
+├── bin/enhance/    RIFE + Real-ESRGAN（已 gitignore，约 500MB，不入库）
 ├── preview.png     README 预览图
 ├── README.md
 ├── LICENSE         MIT 许可证
@@ -144,6 +170,8 @@ bilibili-video-toolbox/
 | POST | `/api/jobs` | 创建下载任务 `{bvid,cid,qn,mode:'video'\|'audio',title,page}` |
 | GET | `/api/job?id=...` | 轮询任务进度 |
 | GET | `/api/job-file?id=...` | 下载合并好的文件（支持 Range） |
+| GET | `/api/enhance/status` | 检查 RIFE / Real-ESRGAN 是否已安装 |
+| POST | `/api/enhance` | 对已完成的视频下载任务创建 AI 增强 `{jobId,interpolate,upscale}` |
 | GET | `/api/stream?token=...&dl=1&name=...` | 代理单个原始流（token 由后端签发，2 小时有效） |
 | GET | `/api/health` | 健康检查 |
 
@@ -155,4 +183,4 @@ bilibili-video-toolbox/
 
 ## 许可证
 
-MIT，见 [LICENSE](LICENSE)。`qrcode.min.js` 为 qrcode-generator v1.4.4，MIT License，见 [qrcode-LICENSE.txt](qrcode-LICENSE.txt)。
+MIT，见 [LICENSE](LICENSE)。`qrcode.min.js` 为 qrcode-generator v1.4.4，MIT License，见 [qrcode-LICENSE.txt](qrcode-LICENSE.txt)。AI 增强可选工具不随仓库分发，由 `setup_enhance.py` 从各自官方 Release 下载，版权归各自作者。
