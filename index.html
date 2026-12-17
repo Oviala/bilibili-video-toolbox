@@ -499,15 +499,15 @@
       <details id="enhanceBox" class="enhance-box" hidden>
         <summary>✨ AI 增强（可选）：补帧更流畅 / 超分更清晰</summary>
         <div class="enhance-body">
-          <p class="enhance-lead">原视频下载完成后，可以在本机继续用 RIFE 补帧（×2 / ×4）、Real-ESRGAN 超分，生成新的 MP4（保留原音频）。</p>
+          <p class="enhance-lead">原视频下载完成后，可以在本机继续用 RIFE 补帧、Real-ESRGAN 超分，生成新的 MP4（保留原音频）。</p>
           <div class="enhance-opts">
             <label class="enh-opt">
               <input type="checkbox" id="enhInterp" checked>
-              <span><b>AI 补帧</b><small>×4：30fps 源 → 120fps；×2：翻倍</small></span>
+              <span><b>AI 补帧</b><small id="enhInterpHint">按原片帧率显示目标帧率</small></span>
             </label>
-            <select id="enhInterpRate" class="enh-rate" aria-label="AI 补帧倍率" title="AI 补帧倍率">
-              <option value="2">×2</option>
-              <option value="4" selected>×4</option>
+            <select id="enhInterpRate" class="enh-rate" aria-label="AI 补帧目标帧率" title="AI 补帧目标帧率">
+              <option value="2">60fps</option>
+              <option value="4" selected>120fps</option>
             </select>
             <label class="enh-opt">
               <input type="checkbox" id="enhUpscale">
@@ -1029,6 +1029,23 @@
   });
 
   // ---------- AI enhancement ----------
+  function fpsLabel(fps) {
+    return Math.round(Number(fps) || 0) + 'fps';
+  }
+
+  function updateEnhanceRateUI() {
+    const fps = Number(state.readyVideoJob && state.readyVideoJob.fps) || 0;
+    if (!fps) {
+      $('enhInterpHint').textContent = '按原片帧率显示目标帧率';
+      return;
+    }
+    for (const opt of $('enhInterpRate').options) {
+      opt.textContent = fpsLabel(fps * Number(opt.value));
+    }
+    $('enhInterpHint').textContent =
+      `原片 ${fpsLabel(fps)} → 目标 ${fpsLabel(fps * 2)} / ${fpsLabel(fps * 4)}`;
+  }
+
   function updateEnhanceUI() {
     const box = $('enhanceBox');
     const ready = state.readyVideoJob;
@@ -1049,6 +1066,7 @@
     }
     stEl.textContent = text;
     stEl.classList.toggle('bad', !!(st && !st.installed));
+    updateEnhanceRateUI();
     const none = !$('enhInterp').checked && !$('enhUpscale').checked;
     $('enhanceBtn').disabled = state.busy || !st || !st.installed || none;
     $('enhInterp').disabled = state.busy;
@@ -1174,7 +1192,15 @@
         if (state.timer) { clearInterval(state.timer); state.timer = null; }
         state.busy = false;
         if (job.done && job.mode === 'video') {
-          state.readyVideoJob = { id: job.id, filename: job.filename };
+          state.readyVideoJob = { id: job.id, filename: job.filename, fps: Number(job.fps) || 0 };
+          if (state.readyVideoJob.fps > 0) {
+            for (const opt of $('enhInterpRate').options) {
+              if (Math.round(state.readyVideoJob.fps * Number(opt.value)) === 120) {
+                $('enhInterpRate').value = opt.value;
+                break;
+              }
+            }
+          }
           $('enhSourceLink').href = job.fileUrl;
           $('enhanceBox').open = true;
           refreshEnhanceStatus();

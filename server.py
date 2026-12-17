@@ -768,6 +768,10 @@ def _run_job(job: dict, bvid: str, cid: int, qn: int, title: str, page: int, coo
             )
             job["file"] = out
             job["filename"] = f"{_safe_filename(title)} [{bvid}] P{page} {qlabel}.mp4"
+            try:
+                job["fps"] = round(_probe_fps(out), 2)
+            except Exception:
+                job["fps"] = None
         else:
             audio = max(audios, key=lambda a: a.get("bandwidth") or 0)
             alabel = AUDIO_NAMES.get(audio.get("id"), str(audio.get("id")))
@@ -1000,7 +1004,7 @@ def _run_enhance_job(job: dict) -> None:
             out_dir = work / "interpolated"
             out_dir.mkdir()
             job["phase"] = "interpolating"
-            job["message"] = f"AI 补帧 ×{interp_factor}（RIFE，共 {total} 帧）…"
+            job["message"] = f"AI 补帧 → {round(fps * interp_factor)}fps（RIFE，共 {total} 帧）…"
             _run_enhance_tool(
                 [
                     rife, "-i", str(stage_dir), "-o", str(out_dir),
@@ -1043,9 +1047,9 @@ def _run_enhance_job(job: dict) -> None:
         )
         job["file"] = out_file
         if interpolate and upscale:
-            tag = f"AI增强 补帧×{interp_factor}+超分"
+            tag = f"AI增强 {round(out_fps)}fps+超分"
         elif interpolate:
-            tag = f"AI增强 补帧×{interp_factor}"
+            tag = f"AI增强 {round(out_fps)}fps"
         else:
             tag = "AI增强 超分"
         stem = os.path.splitext(job.get("sourceName") or "video.mp4")[0] or "video"
@@ -1131,7 +1135,7 @@ def create_enhance_job(payload: dict) -> dict:
 def _public_job(job: dict) -> dict:
     out = {
         k: job.get(k)
-        for k in ("id", "mode", "phase", "message", "percent", "downloaded", "total", "error", "filename", "size")
+        for k in ("id", "mode", "phase", "message", "percent", "downloaded", "total", "error", "filename", "size", "fps")
     }
     out["done"] = job.get("phase") == "done"
     if out["done"]:

@@ -3,7 +3,7 @@
 """安装 B 站视频工具箱的 AI 增强工具（仅支持 macOS）。
 
 会下载并解压到 bilibili-tool/bin/enhance/：
-  * RIFE (rife-ncnn-vulkan)       — AI 补帧，帧率 ×2 / ×4（30fps 源选 ×4 即 120fps）
+  * RIFE (rife-ncnn-vulkan)       — AI 补帧，按原片帧率选择目标帧率（如 30fps 源可选 60fps / 120fps）
   * Real-ESRGAN (ncnn-vulkan)     — AI 超分，分辨率 ×2
 
 用法:
